@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>ビンゴゲーム</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#eef2fb;
+    --panel:#ffffff;
+    --ink:#17203a;
+    --muted:#5b6785;
+    --line:#d7def2;
+    --cell:#f2f5fd;
+    --cell-ink:#8a94b3;
+    --accent:#e63b4e;
+    --accent-ink:#ffffff;
+    --shadow:0 10px 30px rgba(23,32,58,.10);
+    --b:#2470e0; --i:#e63b4e; --n:#12a150; --g:#f08a00; --o:#8b3fd9;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#101527;
+      --panel:#1a2138;
+      --ink:#f2f5ff;
+      --muted:#a7b1cf;
+      --line:#303a5c;
+      --cell:#232c49;
+      --cell-ink:#7e8ab0;
+      --shadow:0 10px 30px rgba(0,0,0,.35);
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:"M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Yu Gothic UI","Yu Gothic","Noto Sans JP",sans-serif;
+    padding:18px 16px max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+    -webkit-tap-highlight-color:transparent;
+  }
+  button{font-family:inherit;cursor:pointer;min-height:44px}
+  button:focus-visible{outline:3px solid var(--b);outline-offset:2px}
+  .wrap{max-width:1180px;margin:0 auto}
+
+  .layout{display:grid;grid-template-columns:400px 1fr;gap:18px;align-items:start}
+  @media (max-width:860px){ .layout{grid-template-columns:1fr} }
+
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:22px;box-shadow:var(--shadow)}
+
+  /* ---- draw panel ---- */
+  .draw{padding:22px 20px 20px;text-align:center;overflow:hidden}
+  .ball-zone{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;min-height:300px;justify-content:center}
+  .ball{
+    position:relative;z-index:1;
+    width:min(252px,68vw);aspect-ratio:1;border-radius:50%;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    color:#fff;background:radial-gradient(circle at 32% 28%, rgba(255,255,255,.55), rgba(255,255,255,0) 42%), var(--ball,#9aa6c4);
+    box-shadow:inset 0 -14px 28px rgba(0,0,0,.22), 0 14px 28px rgba(23,32,58,.22);
+    user-select:none;
+  }
+  .ball .letter{font-size:44px;font-weight:800;line-height:1;letter-spacing:.04em;text-shadow:0 2px 0 rgba(0,0,0,.18)}
+  .ball .num{font-size:118px;font-weight:800;line-height:1.02;text-shadow:0 3px 0 rgba(0,0,0,.18);font-variant-numeric:tabular-nums}
+  .ball.empty{--ball:#9aa6c4}
+  .ball.empty .num{font-size:64px}
+  .ball.rolling{animation:wobble .13s linear infinite alternate, rolling-glow .45s ease-in-out infinite alternate}
+  .ball.pop{animation:pop .95s cubic-bezier(.2,1.4,.35,1)}
+  @keyframes wobble{from{transform:rotate(-4deg) translateY(-3px) scale(.98)}to{transform:rotate(4deg) translateY(3px) scale(1.02)}}
+  @keyframes rolling-glow{
+    from{box-shadow:inset 0 -14px 28px rgba(0,0,0,.22), 0 14px 28px rgba(23,32,58,.22), 0 0 0 0 rgba(255,255,255,0)}
+    to{box-shadow:inset 0 -14px 28px rgba(0,0,0,.22), 0 14px 28px rgba(23,32,58,.22), 0 0 42px 10px var(--ball)}
+  }
+  @keyframes pop{
+    0%{transform:scale(.55) rotate(-8deg);box-shadow:inset 0 -14px 28px rgba(0,0,0,.22), 0 0 0 0 rgba(255,255,255,0)}
+    45%{transform:scale(1.18) rotate(3deg);box-shadow:inset 0 -14px 28px rgba(0,0,0,.22), 0 0 0 12px rgba(255,255,255,.55), 0 0 64px 24px var(--ball)}
+    65%{transform:scale(.94) rotate(-2deg)}
+    82%{transform:scale(1.07) rotate(1deg);box-shadow:inset 0 -14px 28px rgba(0,0,0,.22), 0 0 44px 14px var(--ball)}
+    100%{transform:scale(1) rotate(0deg);box-shadow:inset 0 -14px 28px rgba(0,0,0,.22), 0 14px 28px rgba(23,32,58,.22)}
+  }
+  /* celebration: expanding ring, star sparkles, confetti */
+  .burst-ring{
+    position:absolute;left:50%;top:44%;z-index:0;pointer-events:none;
+    width:min(252px,68vw);aspect-ratio:1;border:10px solid #ffc61a;border-radius:50%;
+    transform:translate(-50%,-50%) scale(.7);opacity:0;
+  }
+  .burst-ring.go{animation:ring-burst .95s ease-out}
+  @keyframes ring-burst{
+    0%{transform:translate(-50%,-50%) scale(.72);opacity:.95;border-width:12px}
+    70%{opacity:.5}
+    100%{transform:translate(-50%,-50%) scale(1.55);opacity:0;border-width:2px}
+  }
+  .sparkles{position:absolute;inset:0;z-index:3;pointer-events:none}
+  .sparkle{
+    position:absolute;opacity:0;transform:translate(-50%,-50%) scale(0);
+    clip-path:polygon(50% 0%,62% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,38% 35%);
+    animation:sparkle-pop 1.05s ease-out forwards;
+  }
+  @keyframes sparkle-pop{
+    0%{transform:translate(-50%,-50%) scale(0) rotate(0deg);opacity:0}
+    35%{transform:translate(-50%,-50%) scale(1.25) rotate(35deg);opacity:1}
+    100%{transform:translate(-50%,-50%) scale(.35) rotate(80deg);opacity:0}
+  }
+  .confetti-layer{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:60}
+  .confetti{
+    position:absolute;top:-6vh;left:0;opacity:0;border-radius:2px;
+    width:var(--w,10px);height:var(--h,16px);background:var(--c,#ffc61a);
+    animation:confetti-fall var(--dur,2.8s) cubic-bezier(.15,.55,.45,1) var(--delay,0s) forwards;
+    will-change:transform,opacity;
+  }
+  .confetti.round{border-radius:50%}
+  @keyframes confetti-fall{
+    0%{transform:translate3d(0,-6vh,0) rotate(0deg);opacity:1}
+    80%{opacity:1}
+    100%{transform:translate3d(var(--drift,0px),112vh,0) rotate(var(--rot,720deg));opacity:0}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .ball.rolling,.ball.pop,.burst-ring.go,.sparkle,.confetti{animation:none}
+    .burst-ring,.sparkles,.confetti-layer{display:none}
+  }
+  .status{font-size:19px;font-weight:700;color:var(--muted);min-height:28px;margin:2px 0 0}
+  .status strong{color:var(--ink)}
+
+  .draw-btn{
+    width:100%;border:none;border-radius:16px;padding:16px 12px;margin-top:14px;
+    background:var(--accent);color:var(--accent-ink);
+    font-size:28px;font-weight:800;letter-spacing:.03em;
+    box-shadow:0 6px 0 #b32437;
+  }
+  .draw-btn:active:not(:disabled){transform:translateY(4px);box-shadow:0 2px 0 #b32437}
+  .draw-btn:disabled{opacity:.45;cursor:default;box-shadow:none}
+  .hint{font-size:13px;color:var(--muted);margin:10px 0 0}
+
+  .counts{display:flex;gap:10px;margin-top:16px}
+  .count{flex:1;background:var(--cell);border:1px solid var(--line);border-radius:14px;padding:10px 6px}
+  .count .v{font-size:30px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+  .count .k{font-size:13px;font-weight:700;color:var(--muted)}
+
+  .sub-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .sub-btns button{
+    flex:1 1 auto;border:2px solid var(--line);background:transparent;color:var(--ink);
+    border-radius:12px;padding:9px 10px;font-size:15px;font-weight:700;
+  }
+  .sub-btns button:disabled{opacity:.4;cursor:default}
+  .reset-confirm{display:none;margin-top:12px;background:var(--cell);border:2px solid var(--accent);border-radius:14px;padding:12px}
+  .reset-confirm.show{display:block}
+  .reset-confirm p{margin:0 0 10px;font-weight:700;font-size:16px}
+  .reset-confirm .row{display:flex;gap:8px}
+  .reset-confirm button{flex:1;border-radius:12px;padding:10px;font-size:16px;font-weight:800;border:2px solid var(--line);background:var(--panel);color:var(--ink)}
+  .reset-confirm button.yes{background:var(--accent);border-color:var(--accent);color:#fff}
+
+  /* ---- board ---- */
+  .board{padding:18px 16px 16px}
+  .board h2{margin:0 0 12px;font-size:20px;font-weight:800}
+  .cols{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+  .col-head{
+    text-align:center;color:#fff;font-weight:800;font-size:24px;line-height:1;
+    padding:9px 0;border-radius:10px;margin-bottom:8px;
+  }
+  .col-cells{display:grid;grid-template-rows:repeat(15,1fr);gap:5px}
+  .cell{
+    text-align:center;font-weight:700;font-size:17px;line-height:1;
+    padding:7px 0;border-radius:9px;background:var(--cell);color:var(--cell-ink);
+    font-variant-numeric:tabular-nums;
+  }
+  .cell.drawn{color:#fff}
+  .cell.current{box-shadow:0 0 0 3px var(--ink);transform:scale(1.06)}
+  @media (max-width:480px){
+    .cell{font-size:15px;padding:6px 0;border-radius:7px}
+    .col-head{font-size:20px;padding:7px 0}
+    .cols{gap:5px}
+    .col-cells{gap:4px}
+    .board{padding:14px 10px 12px}
+  }
+
+  /* ---- history ---- */
+  .history{margin-top:18px;padding:16px 18px}
+  .history h2{margin:0 0 10px;font-size:20px;font-weight:800}
+  .history .none{color:var(--muted);font-weight:700;margin:0}
+  .chips{display:flex;flex-wrap:wrap;gap:7px}
+  .chip{
+    color:#fff;font-weight:800;font-size:16px;line-height:1;
+    padding:8px 11px;border-radius:999px;font-variant-numeric:tabular-nums;
+  }
+  .chip.latest{box-shadow:0 0 0 3px var(--ink)}
+
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  @media print{
+    .draw-btn,.sub-btns,.hint,.reset-confirm{display:none}
+    body{background:#fff}
+  }
+</style>
+</head>
+<body>
+<div class="confetti-layer" id="confettiLayer" aria-hidden="true"></div>
+<div class="wrap">
+  <div class="layout">
+
+    <section class="panel draw" aria-label="抽選">
+      <div class="ball-zone">
+        <div class="burst-ring" id="burstRing" aria-hidden="true"></div>
+        <div class="sparkles" id="sparkles" aria-hidden="true"></div>
+        <div class="ball empty" id="ball" aria-hidden="true">
+          <span class="letter" id="ballLetter">BINGO</span>
+          <span class="num" id="ballNum">?</span>
+        </div>
+        <p class="status" id="status">ボタンを押して、番号を引きましょう</p>
+      </div>
+
+      <button class="draw-btn" id="drawBtn" type="button">番号を引く</button>
+      <p class="hint">スペースキーでも引けます</p>
+
+      <div class="counts">
+        <div class="count"><div class="v" id="drawnCount">0</div><div class="k">出た数</div></div>
+        <div class="count"><div class="v" id="remainCount">75</div><div class="k">のこり</div></div>
+      </div>
+
+      <div class="sub-btns">
+        <button id="undoBtn" type="button" disabled>1つもどす</button>
+        <button id="soundBtn" type="button" aria-pressed="false">音：OFF</button>
+        <button id="fsBtn" type="button">全画面</button>
+        <button id="resetBtn" type="button">リセット</button>
+      </div>
+
+      <div class="reset-confirm" id="resetConfirm" role="alertdialog" aria-label="リセットの確認">
+        <p>新しいゲームにしますか？<br>出た番号はすべて消えます。</p>
+        <div class="row">
+          <button class="yes" id="resetYes" type="button">はい、新しくする</button>
+          <button id="resetNo" type="button">やめる</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel board" aria-label="出た番号の表">
+      <h2>出た番号</h2>
+      <div class="cols" id="cols"></div>
+    </section>
+  </div>
+
+  <section class="panel history" aria-label="出た順">
+    <h2>出た順</h2>
+    <p class="none" id="historyNone">まだ番号は出ていません。</p>
+    <div class="chips" id="chips"></div>
+  </section>
+</div>
+
+<p class="sr-only" aria-live="polite" id="announce"></p>
+
+<script>
+(function(){
+  "use strict";
+  var LETTERS = ["B","I","N","G","O"];
+  var COLORS = {B:"#2470e0", I:"#e63b4e", N:"#12a150", G:"#f08a00", O:"#8b3fd9"};
+  var TOTAL = 75;
+
+  function letterOf(n){ return LETTERS[Math.floor((n-1)/15)]; }
+
+  var drawn = [];          // in draw order
+  var drawnSet = {};       // n -> true
+  var rolling = false;
+  var soundOn = false;
+  var audioCtx = null;
+  var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  var ball = document.getElementById("ball");
+  var ballLetter = document.getElementById("ballLetter");
+  var ballNum = document.getElementById("ballNum");
+  var status = document.getElementById("status");
+  var drawBtn = document.getElementById("drawBtn");
+  var undoBtn = document.getElementById("undoBtn");
+  var soundBtn = document.getElementById("soundBtn");
+  var fsBtn = document.getElementById("fsBtn");
+  var resetBtn = document.getElementById("resetBtn");
+  var resetConfirm = document.getElementById("resetConfirm");
+  var drawnCount = document.getElementById("drawnCount");
+  var remainCount = document.getElementById("remainCount");
+  var chips = document.getElementById("chips");
+  var historyNone = document.getElementById("historyNone");
+  var announce = document.getElementById("announce");
+  var confettiLayer = document.getElementById("confettiLayer");
+  var sparkles = document.getElementById("sparkles");
+  var burstRing = document.getElementById("burstRing");
+
+  // Build the 1-75 board: one column per letter.
+  var cells = {};
+  var colsEl = document.getElementById("cols");
+  LETTERS.forEach(function(L, ci){
+    var col = document.createElement("div");
+    var head = document.createElement("div");
+    head.className = "col-head";
+    head.textContent = L;
+    head.style.background = COLORS[L];
+    col.appendChild(head);
+    var cellsEl = document.createElement("div");
+    cellsEl.className = "col-cells";
+    for (var i = 1; i <= 15; i++){
+      var n = ci*15 + i;
+      var c = document.createElement("div");
+      c.className = "cell";
+      c.textContent = n;
+      cells[n] = c;
+      cellsEl.appendChild(c);
+    }
+    col.appendChild(cellsEl);
+    colsEl.appendChild(col);
+  });
+
+  function remaining(){
+    var r = [];
+    for (var n = 1; n <= TOTAL; n++){ if (!drawnSet[n]) r.push(n); }
+    return r;
+  }
+
+  function showBall(n){
+    if (n == null){
+      ball.className = "ball empty";
+      ball.style.setProperty("--ball", "#9aa6c4");
+      ballLetter.textContent = "BINGO";
+      ballNum.textContent = "?";
+    } else {
+      ball.className = "ball";
+      ball.style.setProperty("--ball", COLORS[letterOf(n)]);
+      ballLetter.textContent = letterOf(n);
+      ballNum.textContent = n;
+    }
+  }
+
+  function render(){
+    var current = drawn.length ? drawn[drawn.length-1] : null;
+    for (var n = 1; n <= TOTAL; n++){
+      var c = cells[n];
+      if (drawnSet[n]){
+        c.className = "cell drawn" + (n === current ? " current" : "");
+        c.style.background = COLORS[letterOf(n)];
+      } else {
+        c.className = "cell";
+        c.style.background = "";
+      }
+    }
+    chips.innerHTML = "";
+    drawn.forEach(function(n, idx){
+      var chip = document.createElement("span");
+      chip.className = "chip" + (idx === drawn.length-1 ? " latest" : "");
+      chip.style.background = COLORS[letterOf(n)];
+      chip.textContent = letterOf(n) + "-" + n;
+      chips.appendChild(chip);
+    });
+    historyNone.style.display = drawn.length ? "none" : "";
+    drawnCount.textContent = drawn.length;
+    remainCount.textContent = TOTAL - drawn.length;
+    undoBtn.disabled = drawn.length === 0 || rolling;
+    resetBtn.disabled = rolling;
+    if (drawn.length >= TOTAL){
+      drawBtn.disabled = true;
+      drawBtn.textContent = "全部出ました";
+      status.innerHTML = "<strong>75個すべて出ました。</strong>おつかれさまでした！";
+    } else {
+      drawBtn.disabled = rolling;
+      drawBtn.textContent = rolling ? "ドキドキ…" : (drawn.length ? "つぎの番号を引く" : "番号を引く");
+    }
+  }
+
+  function beep(freq, dur, delay){
+    if (!soundOn) return;
+    try{
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      var t = audioCtx.currentTime + (delay || 0);
+      var osc = audioCtx.createOscillator();
+      var gain = audioCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.18, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(t); osc.stop(t + dur);
+    }catch(e){ /* sound is optional */ }
+  }
+
+  var CELEBRATE_COLORS = ["#2470e0", "#e63b4e", "#12a150", "#f08a00", "#8b3fd9", "#ffc61a", "#ff7ab6"];
+
+  function celebrate(){
+    if (reduceMotion) return;
+    // Expanding golden ring around the ball.
+    burstRing.classList.remove("go");
+    void burstRing.offsetWidth; // restart the animation
+    burstRing.classList.add("go");
+    // Star sparkles bursting out around the ball.
+    sparkles.innerHTML = "";
+    for (var i = 0; i < 24; i++){
+      var star = document.createElement("span");
+      star.className = "sparkle";
+      var angle = (i / 24) * Math.PI * 2 + Math.random() * 0.35;
+      var radius = 128 + Math.random() * 68;
+      var size = 15 + Math.random() * 18;
+      star.style.left = "calc(50% + " + Math.round(Math.cos(angle) * radius) + "px)";
+      star.style.top = "calc(44% + " + Math.round(Math.sin(angle) * radius) + "px)";
+      star.style.width = size + "px";
+      star.style.height = size + "px";
+      star.style.background = CELEBRATE_COLORS[Math.floor(Math.random() * CELEBRATE_COLORS.length)];
+      star.style.animationDelay = (Math.random() * 0.35) + "s";
+      sparkles.appendChild(star);
+    }
+    // Confetti raining over the whole screen.
+    var pieces = [];
+    for (var j = 0; j < 90; j++){
+      var piece = document.createElement("span");
+      piece.className = "confetti" + (Math.random() < 0.3 ? " round" : "");
+      piece.style.left = (Math.random() * 100) + "%";
+      piece.style.setProperty("--c", CELEBRATE_COLORS[Math.floor(Math.random() * CELEBRATE_COLORS.length)]);
+      piece.style.setProperty("--w", (7 + Math.random() * 7) + "px");
+      piece.style.setProperty("--h", (10 + Math.random() * 12) + "px");
+      piece.style.setProperty("--drift", Math.round((Math.random() - 0.5) * 220) + "px");
+      piece.style.setProperty("--rot", Math.round(540 + Math.random() * 720) + "deg");
+      piece.style.setProperty("--dur", (2.3 + Math.random() * 1.1) + "s");
+      piece.style.setProperty("--delay", (Math.random() * 0.45) + "s");
+      confettiLayer.appendChild(piece);
+      pieces.push(piece);
+    }
+    setTimeout(function(){
+      pieces.forEach(function(p){ if (p.parentNode) p.parentNode.removeChild(p); });
+      sparkles.innerHTML = "";
+    }, 4200);
+  }
+
+  function draw(){
+    if (rolling) return;
+    var pool = remaining();
+    if (!pool.length) return;
+    var pick = pool[Math.floor(Math.random() * pool.length)];
+    // Numbers shown while shuffling never include the pick, so the
+    // result is not revealed until the animation finishes.
+    var shufflePool = pool.filter(function(n){ return n !== pick; });
+    var DURATION = 3000;
+
+    function settle(){
+      rolling = false;
+      drawn.push(pick);
+      drawnSet[pick] = true;
+      showBall(pick);
+      ball.classList.add("pop");
+      status.innerHTML = "<strong>" + letterOf(pick) + " の " + pick + "</strong> が出ました（" + drawn.length + "個目）";
+      announce.textContent = letterOf(pick) + "の" + pick + "が出ました";
+      beep(880, 0.18, 0); beep(1318, 0.22, 0.12); beep(1760, 0.34, 0.24);
+      celebrate();
+      render();
+    }
+
+    rolling = true;
+    resetConfirm.classList.remove("show");
+    render(); // disables draw / undo / reset while rolling
+    ball.classList.remove("empty", "pop");
+    status.textContent = "ドキドキ…ころころ…";
+
+    if (reduceMotion){
+      // Same suspenseful wait, without shaking or shuffling numbers.
+      showBall(null);
+      setTimeout(settle, DURATION);
+      return;
+    }
+
+    ball.classList.add("rolling");
+    var start = Date.now();
+    var announcedSoon = false;
+    (function step(){
+      if (shufflePool.length){
+        var fake = shufflePool[Math.floor(Math.random() * shufflePool.length)];
+        ball.style.setProperty("--ball", COLORS[letterOf(fake)]);
+        ballLetter.textContent = letterOf(fake);
+        ballNum.textContent = fake;
+      } else {
+        var L = LETTERS[Math.floor(Math.random() * LETTERS.length)];
+        ball.style.setProperty("--ball", COLORS[L]);
+        ballLetter.textContent = "BINGO";
+        ballNum.textContent = "?";
+      }
+      var elapsed = Date.now() - start;
+      var progress = Math.min(elapsed / DURATION, 1);
+      // Drum-roll ticks that slow down as the reveal approaches.
+      beep(320 + progress * 520, 0.045, 0);
+      if (progress > 0.72 && !announcedSoon){
+        announcedSoon = true;
+        status.textContent = "もうすぐ決まるよ…！";
+      }
+      var delay = 45 + progress * progress * 255; // 45ms -> 300ms
+      if (elapsed + delay >= DURATION){
+        setTimeout(function(){
+          ball.classList.remove("rolling");
+          settle();
+        }, Math.max(0, DURATION - elapsed));
+      } else {
+        setTimeout(step, delay);
+      }
+    })();
+  }
+
+  drawBtn.addEventListener("click", draw);
+
+  document.addEventListener("keydown", function(e){
+    if (e.code === "Space" && !e.repeat){
+      var tag = (document.activeElement && document.activeElement.tagName) || "";
+      // Let buttons keep their native space activation; only hijack when focus is on the page body.
+      if (tag !== "BUTTON" && tag !== "INPUT" && tag !== "SELECT" && tag !== "TEXTAREA"){
+        e.preventDefault();
+        draw();
+      }
+    }
+  });
+
+  undoBtn.addEventListener("click", function(){
+    if (rolling || !drawn.length) return;
+    var n = drawn.pop();
+    delete drawnSet[n];
+    var current = drawn.length ? drawn[drawn.length-1] : null;
+    showBall(current);
+    status.textContent = current
+      ? letterOf(n) + " の " + n + " をもどしました。いまは " + letterOf(current) + " の " + current + " です"
+      : letterOf(n) + " の " + n + " をもどしました";
+    announce.textContent = status.textContent;
+    render();
+  });
+
+  soundBtn.addEventListener("click", function(){
+    soundOn = !soundOn;
+    soundBtn.textContent = soundOn ? "音：ON" : "音：OFF";
+    soundBtn.setAttribute("aria-pressed", soundOn ? "true" : "false");
+    if (soundOn) beep(880, 0.15, 0);
+  });
+
+  fsBtn.addEventListener("click", function(){
+    try{
+      if (document.fullscreenElement){
+        document.exitFullscreen();
+      } else if (document.documentElement.requestFullscreen){
+        var p = document.documentElement.requestFullscreen();
+        if (p && p.catch) p.catch(function(){});
+      }
+    }catch(e){ /* fullscreen may be unavailable in the host frame */ }
+  });
+
+  resetBtn.addEventListener("click", function(){
+    if (rolling || !drawn.length) return;
+    resetConfirm.classList.add("show");
+    document.getElementById("resetYes").focus();
+  });
+  document.getElementById("resetNo").addEventListener("click", function(){
+    resetConfirm.classList.remove("show");
+    resetBtn.focus();
+  });
+  document.getElementById("resetYes").addEventListener("click", function(){
+    if (rolling) return;
+    drawn = [];
+    drawnSet = {};
+    resetConfirm.classList.remove("show");
+    showBall(null);
+    status.textContent = "ボタンを押して、番号を引きましょう";
+    announce.textContent = "新しいゲームになりました";
+    render();
+    drawBtn.focus();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
